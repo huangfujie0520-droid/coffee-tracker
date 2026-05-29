@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coffee Tracker - 咖啡记录</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #1a1a2e;
+    color: #eee;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 20px;
+  }
+  .app { width: 100%; max-width: 420px; }
+  h1 { text-align: center; font-size: 28px; margin-bottom: 6px; color: #c8a97e; }
+  .subtitle { text-align: center; color: #888; font-size: 14px; margin-bottom: 24px; }
+
+  /* ====== 认证页面 ====== */
+  .auth-page {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 70vh;
+  }
+  .auth-card {
+    width: 100%;
+    max-width: 380px;
+    background: #16213e;
+    border-radius: 20px;
+    padding: 40px 32px;
+    box-shadow: 0 8px 40px rgba(0,0,0,.4);
+  }
+  .auth-logo { text-align: center; font-size: 48px; margin-bottom: 8px; }
+  .auth-title { text-align: center; font-size: 24px; color: #c8a97e; font-weight: 700; margin-bottom: 4px; }
+  .auth-subtitle { text-align: center; color: #666; font-size: 13px; margin-bottom: 28px; }
+  .auth-tabs {
+    display: flex; gap: 0; margin-bottom: 24px;
+    background: #0f3460; border-radius: 10px; padding: 3px;
+  }
+  .auth-tab {
+    flex: 1; padding: 10px; text-align: center;
+    border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600;
+    color: #888; transition: all .2s;
+  }
+  .auth-tab.active { background: #c8a97e; color: #1a1a2e; }
+
+  .form-group { margin-bottom: 16px; }
+  .form-label { display: block; color: #888; font-size: 13px; margin-bottom: 6px; }
+  .form-input {
+    width: 100%; padding: 12px 14px;
+    background: #0f3460; border: 2px solid transparent;
+    border-radius: 10px; color: #eee; font-size: 15px;
+    transition: border-color .2s; outline: none;
+  }
+  .form-input:focus { border-color: #c8a97e; }
+  .form-input::placeholder { color: #555; }
+  .emoji-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .emoji-btn {
+    width: 40px; height: 40px; font-size: 22px;
+    background: #0f3460; border: 2px solid transparent;
+    border-radius: 10px; cursor: pointer; transition: all .2s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .emoji-btn.active { border-color: #c8a97e; background: #1a1a2e; }
+  .emoji-btn:hover { border-color: #c8a97e; }
+
+  .auth-btn {
+    width: 100%; padding: 14px;
+    background: #c8a97e; color: #1a1a2e;
+    border: none; border-radius: 12px;
+    font-size: 16px; font-weight: 700;
+    cursor: pointer; transition: all .2s;
+    margin-top: 8px;
+  }
+  .auth-btn:hover { background: #d4b88f; }
+  .auth-btn:active { transform: scale(.98); }
+  .auth-btn:disabled { opacity: .5; cursor: not-allowed; }
+  .auth-error {
+    color: #f87171; font-size: 13px; text-align: center;
+    margin-top: 12px; min-height: 20px;
+  }
+  .auth-switch { color: #555; font-size: 13px; text-align: center; margin-top: 16px; }
+  .auth-switch a { color: #c8a97e; cursor: pointer; text-decoration: underline; }
+
+  /* ====== 同步状态栏 ====== */
+  .sync-bar {
+    text-align: center; padding: 8px; font-size: 12px;
+    margin-bottom: 16px; border-radius: 8px; transition: all .3s;
+  }
+  .sync-bar.syncing { background: #0f3460; color: #c8a97e; }
+  .sync-bar.synced { background: #1a3a2a; color: #4ade80; }
+  .sync-bar.error { background: #3a1a1a; color: #f87171; }
+  .sync-bar.offline { background: #3a2a1a; color: #fbbf24; }
+  .sync-bar .dot {
+    display: inline-block; width: 6px; height: 6px;
+    border-radius: 50%; margin-right: 6px; vertical-align: middle;
+  }
+  .syncing .dot { background: #c8a97e; animation: pulse 1s infinite; }
+  .synced .dot { background: #4ade80; }
+  .error .dot { background: #f87171; }
+  .offline .dot { background: #fbbf24; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+
+  /* ====== 顶栏 ====== */
+  .top-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #16213e; border-radius: 10px;
+    padding: 10px 14px; margin-bottom: 16px;
+    font-size: 13px;
+  }
+  .user-info { display: flex; align-items: center; gap: 8px; }
+  .user-avatar { font-size: 20px; }
+  .user-name { color: #c8a97e; font-weight: 600; }
+  .logout-btn {
+    background: transparent; border: 1px solid #444; color: #888;
+    padding: 4px 12px; border-radius: 6px; cursor: pointer; font-size: 12px;
+  }
+  .logout-btn:hover { color: #e2725b; border-color: #e2725b; }
+
+  .today-panel {
+    background: #16213e; border-radius: 16px; padding: 28px;
+    text-align: center; margin-bottom: 20px;
+    box-shadow: 0 4px 20px rgba(0,0,0,.3);
+  }
+  .today-label { color: #888; font-size: 14px; margin-bottom: 4px; }
+  .today-date { color: #c8a97e; font-size: 16px; font-weight: 600; margin-bottom: 20px; }
+  .cup-count { font-size: 72px; font-weight: 700; color: #c8a97e; line-height: 1; margin-bottom: 4px; }
+  .cup-unit { color: #888; font-size: 14px; margin-bottom: 24px; }
+  .btn-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    border: none; border-radius: 12px;
+    padding: 14px 24px; font-size: 16px;
+    font-weight: 600; cursor: pointer;
+    transition: transform .15s, opacity .15s;
+  }
+  .btn:active { transform: scale(.95); }
+  .btn-add { background: #c8a97e; color: #1a1a2e; }
+  .btn-add:hover { background: #d4b88f; }
+  .btn-sub { background: transparent; border: 2px solid #444; color: #aaa; }
+  .btn-sub:hover { border-color: #c8a97e; color: #c8a97e; }
+  .btn-photo { background: #0f3460; color: #c8a97e; border: 2px solid #c8a97e; }
+  .btn-photo:hover { background: #1a4080; }
+
+  .photo-section {
+    background: #16213e; border-radius: 16px; padding: 20px;
+    margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,.3);
+  }
+  .section-title { color: #c8a97e; font-size: 16px; font-weight: 600; margin-bottom: 14px; }
+  .upload-area {
+    border: 2px dashed #333; border-radius: 12px; padding: 24px;
+    text-align: center; cursor: pointer; transition: all .2s; margin-bottom: 14px;
+  }
+  .upload-area:hover { border-color: #c8a97e; background: rgba(200,169,126,.05); }
+  .upload-icon { font-size: 36px; margin-bottom: 8px; }
+  .upload-text { color: #888; font-size: 14px; }
+  .upload-hint { color: #555; font-size: 12px; margin-top: 4px; }
+
+  .photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .photo-item {
+    position: relative; border-radius: 10px; overflow: hidden;
+    aspect-ratio: 1; cursor: pointer;
+  }
+  .photo-item img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s; }
+  .photo-item:hover img { transform: scale(1.05); }
+  .photo-del {
+    position: absolute; top: 4px; right: 4px;
+    width: 22px; height: 22px; background: rgba(0,0,0,.7); color: #fff;
+    border: none; border-radius: 50%; font-size: 12px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity .2s;
+  }
+  .photo-item:hover .photo-del { opacity: 1; }
+  .photo-empty { color: #555; text-align: center; padding: 16px; font-size: 13px; }
+
+  .preview-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,.85); display: none; align-items: center;
+    justify-content: center; z-index: 1000; cursor: pointer;
+  }
+  .preview-overlay.show { display: flex; }
+  .preview-overlay img { max-width: 90%; max-height: 85vh; border-radius: 12px; box-shadow: 0 8px 40px rgba(0,0,0,.5); }
+  .preview-close {
+    position: absolute; top: 20px; right: 20px;
+    background: rgba(255,255,255,.15); border: none; color: #fff;
+    font-size: 28px; width: 40px; height: 40px; border-radius: 50%; cursor: pointer;
+  }
+
+  .type-section {
+    background: #16213e; border-radius: 16px; padding: 20px;
+    margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,.3);
+  }
+  .type-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .type-btn {
+    background: #0f3460; border: 2px solid transparent;
+    border-radius: 12px; padding: 12px 0; text-align: center;
+    cursor: pointer; transition: all .2s; color: #ccc; font-size: 13px;
+  }
+  .type-btn span { display: block; font-size: 22px; margin-bottom: 4px; }
+  .type-btn.active { border-color: #c8a97e; color: #c8a97e; background: #1a1a2e; }
+  .type-btn:hover { border-color: #c8a97e; }
+
+  .stats-section {
+    background: #16213e; border-radius: 16px; padding: 20px;
+    margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,.3);
+  }
+  .week-chart {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    height: 120px; gap: 6px; margin-bottom: 10px;
+  }
+  .day-bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; }
+  .day-bar-container { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+  .day-bar {
+    width: 70%; max-width: 32px;
+    background: linear-gradient(to top, #c8a97e, #d4b88f);
+    border-radius: 6px 6px 0 0; min-height: 4px; transition: height .3s;
+  }
+  .day-bar.today { background: linear-gradient(to top, #e2725b, #c8a97e); }
+  .day-label { color: #888; font-size: 12px; margin-top: 6px; }
+  .day-count { color: #c8a97e; font-size: 12px; margin-bottom: 4px; font-weight: 600; }
+  .stats-row { display: flex; justify-content: space-around; padding-top: 14px; border-top: 1px solid #0f3460; }
+  .stat-item { text-align: center; }
+  .stat-value { color: #c8a97e; font-size: 22px; font-weight: 700; }
+  .stat-label { color: #888; font-size: 12px; margin-top: 2px; }
+
+  .history-section {
+    background: #16213e; border-radius: 16px; padding: 20px;
+    box-shadow: 0 4px 20px rgba(0,0,0,.3); margin-bottom: 20px;
+  }
+  .history-list { max-height: 300px; overflow-y: auto; }
+  .history-item {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 12px 0; border-bottom: 1px solid #0f3460;
+  }
+  .history-item:last-child { border-bottom: none; }
+  .history-date { color: #aaa; font-size: 14px; }
+  .history-info { color: #c8a97e; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .history-detail { color: #666; font-size: 12px; margin-top: 2px; }
+  .history-photos { display: flex; gap: 4px; margin-top: 6px; }
+  .history-photos img { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; cursor: pointer; }
+
+  .clear-btn {
+    display: block; margin: 20px auto 0;
+    background: transparent; border: 1px solid #444; color: #666;
+    padding: 8px 20px; border-radius: 8px; cursor: pointer; font-size: 13px;
+  }
+  .clear-btn:hover { color: #e2725b; border-color: #e2725b; }
+
+  .toast {
+    position: fixed; top: 20px; left: 50%;
+    transform: translateX(-50%) translateY(-60px);
+    background: #c8a97e; color: #1a1a2e;
+    padding: 10px 24px; border-radius: 10px;
+    font-weight: 600; font-size: 14px;
+    opacity: 0; transition: all .3s;
+    pointer-events: none; z-index: 999;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+  .loading-spinner {
+    display: inline-block; width: 18px; height: 18px;
+    border: 2px solid rgba(26,26,46,.3); border-top-color: #1a1a2e;
+    border-radius: 50%; animation: spin .6s linear infinite;
+    vertical-align: middle; margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-thumb { background: #444; border-radius: 2px; }
+  #photoInput { display: none; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="toast" id="toast"></div>
+<input type="file" id="photoInput" accept="image/*" capture="environment" multiple>
+
+<div class="preview-overlay" id="previewOverlay" onclick="closePreview()">
+  <button class="preview-close" onclick="closePreview()">✕</button>
+  <img id="previewImg" src="" alt="preview">
+</div>
+
+<!-- ====== 登录/注册页 ====== -->
+<div class="app auth-page" id="authPage">
+  <div class="auth-card">
+    <div class="auth-logo">☕</div>
+    <div class="auth-title">Coffee Tracker</div>
+    <div class="auth-subtitle">记录每一杯，感知生活的温度</div>
+
+    <div class="auth-tabs">
+      <div class="auth-tab active" id="tabLogin" onclick="switchAuthTab('login')">登录</div>
+      <div class="auth-tab" id="tabRegister" onclick="switchAuthTab('register')">注册</div>
+    </div>
+
+    <!-- 登录表单 -->
+    <div id="loginForm">
+      <div class="form-group">
+        <label class="form-label">用户名</label>
+        <input class="form-input" type="text" id="loginUsername" placeholder="请输入用户名" autocomplete="username">
+      </div>
+      <div class="form-group">
+        <label class="form-label">密码</label>
+        <input class="form-input" type="password" id="loginPassword" placeholder="请输入密码" autocomplete="current-password">
+      </div>
+      <button class="auth-btn" id="loginBtn" onclick="handleLogin()">登 录</button>
+      <div class="auth-error" id="loginError"></div>
+      <div class="auth-switch">还没有账号？<a onclick="switchAuthTab('register')">立即注册</a></div>
+    </div>
+
+    <!-- 注册表单 -->
+    <div id="registerForm" class="hidden">
+      <div class="form-group">
+        <label class="form-label">用户名</label>
+        <input class="form-input" type="text" id="regUsername" placeholder="3-20个字符" autocomplete="username">
+      </div>
+      <div class="form-group">
+        <label class="form-label">昵称</label>
+        <input class="form-input" type="text" id="regNickname" placeholder="显示在页面上（可选）">
+      </div>
+      <div class="form-group">
+        <label class="form-label">密码</label>
+        <input class="form-input" type="password" id="regPassword" placeholder="至少6位" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label class="form-label">确认密码</label>
+        <input class="form-input" type="password" id="regPassword2" placeholder="再输入一次" autocomplete="new-password">
+      </div>
+      <div class="form-group">
+        <label class="form-label">选择头像</label>
+        <div class="emoji-row" id="emojiRow">
+          <div class="emoji-btn active" data-emoji="☕" onclick="selectEmoji(this)">☕</div>
+          <div class="emoji-btn" data-emoji="🧋" onclick="selectEmoji(this)">🧋</div>
+          <div class="emoji-btn" data-emoji="🥤" onclick="selectEmoji(this)">🥤</div>
+          <div class="emoji-btn" data-emoji="🍵" onclick="selectEmoji(this)">🍵</div>
+          <div class="emoji-btn" data-emoji="☕‍🍫" onclick="selectEmoji(this)">☕‍🍫</div>
+          <div class="emoji-btn" data-emoji="🫖" onclick="selectEmoji(this)">🫖</div>
+          <div class="emoji-btn" data-emoji="🧊" onclick="selectEmoji(this)">🧊</div>
+          <div class="emoji-btn" data-emoji="🏔️" onclick="selectEmoji(this)">🏔️</div>
+        </div>
+      </div>
+      <button class="auth-btn" id="regBtn" onclick="handleRegister()">注 册</button>
+      <div class="auth-error" id="regError"></div>
+      <div class="auth-switch">已有账号？<a onclick="switchAuthTab('login')">去登录</a></div>
+    </div>
+  </div>
+</div>
+
+<!-- ====== 主应用 ====== -->
+<div class="app hidden" id="mainApp">
+  <h1>Coffee Tracker</h1>
+  <p class="subtitle">记录每一杯，感知生活的温度</p>
+
+  <!-- 同步状态 -->
+  <div class="sync-bar syncing" id="syncBar">
+    <span class="dot"></span>正在连接云端...
+  </div>
+
+  <!-- 用户栏 -->
+  <div class="top-bar">
+    <div class="user-info">
+      <span class="user-avatar" id="userAvatar">☕</span>
+      <span class="user-name" id="userName">用户</span>
+    </div>
+    <button class="logout-btn" onclick="handleLogout()">退出登录</button>
+  </div>
+
+  <!-- 咖啡类型 -->
+  <div class="type-section">
+    <div class="section-title">今天喝了什么？</div>
+    <div class="type-grid">
+      <div class="type-btn active" data-type="美式" onclick="selectType(this)"><span>☕</span>美式</div>
+      <div class="type-btn" data-type="拿铁" onclick="selectType(this)"><span>🥛</span>拿铁</div>
+      <div class="type-btn" data-type="卡布" onclick="selectType(this)"><span>🍵</span>卡布</div>
+      <div class="type-btn" data-type="摩卡" onclick="selectType(this)"><span>🍫</span>摩卡</div>
+      <div class="type-btn" data-type="冷萃" onclick="selectType(this)"><span>🧊</span>冷萃</div>
+      <div class="type-btn" data-type="浓缩" onclick="selectType(this)"><span>⚡</span>浓缩</div>
+      <div class="type-btn" data-type="手冲" onclick="selectType(this)"><span>🏔️</span>手冲</div>
+      <div class="type-btn" data-type="其他" onclick="selectType(this)"><span>✨</span>其他</div>
+    </div>
+  </div>
+
+  <!-- 今日面板 -->
+  <div class="today-panel">
+    <div class="today-label">今天</div>
+    <div class="today-date" id="todayDate"></div>
+    <div class="cup-count" id="cupCount">0</div>
+    <div class="cup-unit">杯</div>
+    <div class="btn-row">
+      <button class="btn btn-sub" onclick="removeCup()">- 1</button>
+      <button class="btn btn-add" onclick="addCup()">+ 1</button>
+      <button class="btn btn-photo" onclick="triggerUpload()">📷</button>
+    </div>
+  </div>
+
+  <!-- 照片墙 -->
+  <div class="photo-section">
+    <div class="section-title">今日咖啡相册</div>
+    <div class="upload-area" onclick="triggerUpload()">
+      <div class="upload-icon">📸</div>
+      <div class="upload-text">点击拍照或上传咖啡照片</div>
+      <div class="upload-hint">支持相机拍照 / 相册选择，可多选</div>
+    </div>
+    <div class="photo-grid" id="photoGrid"></div>
+  </div>
+
+  <!-- 本周统计 -->
+  <div class="stats-section">
+    <div class="section-title">本周概览</div>
+    <div class="week-chart" id="weekChart"></div>
+    <div class="stats-row">
+      <div class="stat-item">
+        <div class="stat-value" id="weekTotal">0</div>
+        <div class="stat-label">本周总计</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-value" id="weekAvg">0</div>
+        <div class="stat-label">日均</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-value" id="monthTotal">0</div>
+        <div class="stat-label">本月总计</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 历史记录 -->
+  <div class="history-section">
+    <div class="section-title">最近记录</div>
+    <div class="history-list" id="historyList"></div>
+    <button class="clear-btn" onclick="clearAll()">清除所有数据</button>
+  </div>
+</div>
+
+<script>
+// ====== Supabase 配置 ======
+const SUPABASE_URL = 'https://asjlgfnnnmfjlgwpqvuz.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_nTS_xXVW_W_vPra5kQGjLQ_uzSb4Xbt';
+
+const SESSION_KEY = 'coffee_session';
+const LOCAL_KEY = 'coffee_local_data';
+const DAY_NAMES = ['日','一','二','三','四','五','六'];
+const MAX_PHOTO_W = 500;
+
+let db = null;
+let currentUser = null; // { id, username, nickname, avatar_emoji }
+let data = {};
+let currentType = '美式';
+let isOnline = false;
+let selectedEmoji = '☕';
+
+// ====== 密码哈希（SHA-256） ======
+async function hashPassword(pwd) {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(pwd + '_coffee_tracker_salt_2024');
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ====== 认证相关 ======
+function switchAuthTab(tab) {
+  document.getElementById('tabLogin').classList.toggle('active', tab === 'login');
+  document.getElementById('tabRegister').classList.toggle('active', tab === 'register');
+  document.getElementById('loginForm').classList.toggle('hidden', tab !== 'login');
+  document.getElementById('registerForm').classList.toggle('hidden', tab !== 'register');
+  document.getElementById('loginError').textContent = '';
+  document.getElementById('regError').textContent = '';
+}
+
+function selectEmoji(el) {
+  document.querySelectorAll('.emoji-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  selectedEmoji = el.dataset.emoji;
+}
+
+async function handleRegister() {
+  const username = document.getElementById('regUsername').value.trim();
+  const nickname = document.getElementById('regNickname').value.trim();
+  const password = document.getElementById('regPassword').value;
+  const password2 = document.getElementById('regPassword2').value;
+  const errEl = document.getElementById('regError');
+  const btn = document.getElementById('regBtn');
+
+  // 验证
+  if (username.length < 3 || username.length > 20) {
+    errEl.textContent = '用户名需要 3-20 个字符'; return;
+  }
+  if (!/^[a-zA-Z0-9_\u4e00-\u9fa5]+$/.test(username)) {
+    errEl.textContent = '用户名只能包含中英文、数字和下划线'; return;
+  }
+  if (password.length < 6) {
+    errEl.textContent = '密码至少 6 位'; return;
+  }
+  if (password !== password2) {
+    errEl.textContent = '两次密码不一致'; return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading-spinner"></span>注册中...';
+  errEl.textContent = '';
+
+  try {
+    const passwordHash = await hashPassword(password);
+    const { data: rows, error } = await db
+      .from('app_users')
+      .insert({
+        username,
+        password_hash: passwordHash,
+        nickname: nickname || username,
+        avatar_emoji: selectedEmoji
+      })
+      .select();
+
+    if (error) {
+      if (error.code === '23505') {
+        errEl.textContent = '用户名已存在，换一个吧';
+      } else {
+        errEl.textContent = '注册失败：' + (error.message || '未知错误');
+      }
+      btn.disabled = false;
+      btn.textContent = '注 册';
+      return;
+    }
+
+    // 注册成功，自动登录
+    currentUser = rows[0];
+    saveSession();
+    showMainApp();
+    showToast(`欢迎你，${currentUser.nickname}！`);
+  } catch(e) {
+    errEl.textContent = '网络错误，请重试';
+    console.error(e);
+  }
+
+  btn.disabled = false;
+  btn.textContent = '注 册';
+}
+
+async function handleLogin() {
+  const username = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  const errEl = document.getElementById('loginError');
+  const btn = document.getElementById('loginBtn');
+
+  if (!username || !password) {
+    errEl.textContent = '请输入用户名和密码'; return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading-spinner"></span>登录中...';
+  errEl.textContent = '';
+
+  try {
+    const passwordHash = await hashPassword(password);
+    const { data: rows, error } = await db
+      .from('app_users')
+      .select('*')
+      .eq('username', username)
+      .eq('password_hash', passwordHash)
+      .limit(1);
+
+    if (error) {
+      errEl.textContent = '登录失败：' + (error.message || '未知错误');
+      btn.disabled = false;
+      btn.textContent = '登 录';
+      return;
+    }
+
+    if (!rows || rows.length === 0) {
+      errEl.textContent = '用户名或密码错误';
+      btn.disabled = false;
+      btn.textContent = '登 录';
+      return;
+    }
+
+    currentUser = rows[0];
+    saveSession();
+    showMainApp();
+    showToast(`欢迎回来，${currentUser.nickname}！`);
+  } catch(e) {
+    errEl.textContent = '网络错误，请重试';
+    console.error(e);
+  }
+
+  btn.disabled = false;
+  btn.textContent = '登 录';
+}
+
+function handleLogout() {
+  if (!confirm('确定要退出登录吗？')) return;
+  currentUser = null;
+  localStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem(LOCAL_KEY);
+  data = {};
+  document.getElementById('mainApp').classList.add('hidden');
+  document.getElementById('authPage').classList.remove('hidden');
+  // 清空表单
+  document.getElementById('loginUsername').value = '';
+  document.getElementById('loginPassword').value = '';
+  document.getElementById('loginError').textContent = '';
+  showToast('已退出登录');
+}
+
+function saveSession() {
+  localStorage.setItem(SESSION_KEY, JSON.stringify({
+    id: currentUser.id,
+    username: currentUser.username,
+    nickname: currentUser.nickname,
+    avatar_emoji: currentUser.avatar_emoji
+  }));
+}
+
+async function checkSession() {
+  const session = localStorage.getItem(SESSION_KEY);
+  if (session) {
+    try {
+      currentUser = JSON.parse(session);
+      // 验证用户是否还存在
+      const { data: rows } = await db
+        .from('app_users')
+        .select('*')
+        .eq('id', currentUser.id)
+        .limit(1);
+      if (rows && rows.length > 0) {
+        currentUser = rows[0];
+        saveSession();
+        showMainApp();
+        return;
+      }
+    } catch(e) {}
+  }
+  // 未登录，显示登录页
+  document.getElementById('authPage').classList.remove('hidden');
+}
+
+function showMainApp() {
+  document.getElementById('authPage').classList.add('hidden');
+  document.getElementById('mainApp').classList.remove('hidden');
+  document.getElementById('userName').textContent = currentUser.nickname || currentUser.username;
+  document.getElementById('userAvatar').textContent = currentUser.avatar_emoji || '☕';
+  initApp();
+}
+
+// ====== 主应用初始化 ======
+async function initApp() {
+  try {
+    db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const { data: testData, error } = await db.from('coffee_records').select('id').limit(1);
+    if (error && error.code === '42P01') {
+      setSyncStatus('error', '请先在 Supabase 运行建表脚本');
+      loadLocalOnly();
+      render();
+      return;
+    }
+    if (error) throw error;
+    isOnline = true;
+    setSyncStatus('syncing', '正在从云端同步...');
+    await loadFromCloud();
+    setSyncStatus('synced', '已同步到云端');
+  } catch(e) {
+    console.error('Supabase init error:', e);
+    setSyncStatus('offline', '本地模式（云端未连接）');
+    loadLocalOnly();
+  }
+  render();
+}
+
+function setSyncStatus(status, text) {
+  const bar = document.getElementById('syncBar');
+  bar.className = 'sync-bar ' + status;
+  bar.innerHTML = `<span class="dot"></span>${text}`;
+}
+
+function loadLocalOnly() {
+  try {
+    const raw = localStorage.getItem(LOCAL_KEY);
+    data = raw ? JSON.parse(raw) : {};
+  } catch(e) { data = {}; }
+}
+
+// ====== 云端读写 ======
+async function loadFromCloud() {
+  const { data: rows, error } = await db
+    .from('coffee_records')
+    .select('*')
+    .eq('user_id', currentUser.id)
+    .order('date', { ascending: false });
+
+  if (error) {
+    console.error('Load error:', error);
+    loadLocalOnly();
+    return;
+  }
+
+  data = {};
+  if (rows) {
+    rows.forEach(row => {
+      data[row.date] = {
+        count: row.count,
+        types: row.types || {},
+        photos: row.photos || []
+      };
+    });
+  }
+  saveLocalCache();
+}
+
+async function saveToCloud(dateStr, entry) {
+  if (!db || !isOnline) return;
+  setSyncStatus('syncing', '正在同步...');
+
+  const { error } = await db.from('coffee_records').upsert({
+    user_id: currentUser.id,
+    date: dateStr,
+    count: entry.count || 0,
+    types: entry.types || {},
+    photos: entry.photos || [],
+    updated_at: new Date().toISOString()
+  }, { onConflict: 'user_id,date' });
+
+  if (error) {
+    console.error('Save error:', error);
+    setSyncStatus('error', '同步失败，数据已本地保存');
+    saveLocalCache();
+  } else {
+    setSyncStatus('synced', '已同步到云端');
+  }
+}
+
+function saveLocalCache() {
+  try {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
+  } catch(e) {
+    showToast('本地存储空间不足');
+  }
+}
+
+// ====== 核心操作 ======
+function todayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function formatDateFull(dateStr) {
+  const [y, m, d] = dateStr.split('-');
+  const dt = new Date(parseInt(y), parseInt(m)-1, parseInt(d));
+  return `${y}年${parseInt(m)}月${parseInt(d)}日 周${DAY_NAMES[dt.getDay()]}`;
+}
+
+function getToday() {
+  return data[todayKey()] || { count: 0, types: {}, photos: [] };
+}
+
+async function addCup() {
+  const today = getToday();
+  today.count = (today.count || 0) + 1;
+  today.types = today.types || {};
+  today.types[currentType] = (today.types[currentType] || 0) + 1;
+  data[todayKey()] = today;
+  saveLocalCache();
+  render();
+  showToast(`+1 ${currentType}`);
+  await saveToCloud(todayKey(), today);
+}
+
+async function removeCup() {
+  const today = getToday();
+  if (today.count > 0) {
+    today.count--;
+    if (today.types[currentType] && today.types[currentType] > 0) {
+      today.types[currentType]--;
+      if (today.types[currentType] === 0) delete today.types[currentType];
+    } else {
+      const keys = Object.keys(today.types);
+      if (keys.length > 0) {
+        today.types[keys[0]]--;
+        if (today.types[keys[0]] === 0) delete today.types[keys[0]];
+      }
+    }
+    data[todayKey()] = today;
+    saveLocalCache();
+    render();
+    await saveToCloud(todayKey(), today);
+  }
+}
+
+function selectType(el) {
+  document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  currentType = el.dataset.type;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1500);
+}
+
+// ====== 照片功能 ======
+function triggerUpload() {
+  document.getElementById('photoInput').click();
+}
+
+function compressImage(file, maxW) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const img = new Image();
+      img.onload = function() {
+        const canvas = document.createElement('canvas');
+        let w = img.width, h = img.height;
+        if (w > maxW || h > maxW) {
+          if (w > h) { h = Math.round(h * maxW / w); w = maxW; }
+          else { w = Math.round(w * maxW / h); h = maxW; }
+        }
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.5));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+document.getElementById('photoInput').addEventListener('change', async function(e) {
+  const files = Array.from(e.target.files);
+  if (!files.length) return;
+
+  const today = getToday();
+  today.photos = today.photos || [];
+
+  for (const file of files) {
+    try {
+      const compressed = await compressImage(file, MAX_PHOTO_W);
+      today.photos.push({
+        data: compressed,
+        time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+        type: currentType
+      });
+    } catch(err) {
+      showToast('照片处理失败');
+    }
+  }
+
+  if (today.photos.length > 10) {
+    today.photos = today.photos.slice(-10);
+    showToast('每天最多保留10张照片');
+  }
+
+  data[todayKey()] = today;
+  saveLocalCache();
+  render();
+  this.value = '';
+  showToast(`+${files.length} 张照片`);
+  await saveToCloud(todayKey(), today);
+});
+
+async function deletePhoto(index) {
+  const today = getToday();
+  today.photos = today.photos || [];
+  today.photos.splice(index, 1);
+  data[todayKey()] = today;
+  saveLocalCache();
+  render();
+  showToast('已删除照片');
+  await saveToCloud(todayKey(), today);
+}
+
+function previewPhoto(src) {
+  document.getElementById('previewImg').src = src;
+  document.getElementById('previewOverlay').classList.add('show');
+}
+
+function closePreview() {
+  document.getElementById('previewOverlay').classList.remove('show');
+}
+
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closePreview(); });
+
+async function clearAll() {
+  if (!confirm('确定要清除所有咖啡记录和照片吗？')) return;
+  data = {};
+  saveLocalCache();
+  render();
+  showToast('已清除所有数据');
+  if (db && isOnline) {
+    await db.from('coffee_records').delete().eq('user_id', currentUser.id);
+    setSyncStatus('synced', '已同步到云端');
+  }
+}
+
+// ====== 本周数据 ======
+function getWeekDates() {
+  const today = new Date();
+  const day = today.getDay();
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - (day === 0 ? 6 : day - 1));
+  const dates = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    dates.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`);
+  }
+  return dates;
+}
+
+// ====== 渲染 ======
+function render() {
+  const today = getToday();
+  document.getElementById('cupCount').textContent = today.count || 0;
+  const now = new Date();
+  document.getElementById('todayDate').textContent =
+    `${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日 周${DAY_NAMES[now.getDay()]}`;
+
+  // 照片墙
+  const photos = today.photos || [];
+  const gridEl = document.getElementById('photoGrid');
+  if (photos.length === 0) {
+    gridEl.innerHTML = '<div class="photo-empty">还没有照片，拍一张记录今天的咖啡吧</div>';
+  } else {
+    gridEl.innerHTML = photos.map((p, i) => `
+      <div class="photo-item">
+        <img src="${p.data}" alt="咖啡照片" onclick="previewPhoto(this.src)">
+        <button class="photo-del" onclick="event.stopPropagation(); deletePhoto(${i})">✕</button>
+      </div>
+    `).join('');
+  }
+
+  // 本周柱状图
+  const weekDates = getWeekDates();
+  const weekCounts = weekDates.map(d => (data[d] || {}).count || 0);
+  const maxCount = Math.max(...weekCounts, 1);
+  const tk = todayKey();
+  document.getElementById('weekChart').innerHTML = weekDates.map((dateStr, i) => {
+    const count = weekCounts[i];
+    const h = Math.max((count / maxCount) * 90, 4);
+    return `
+      <div class="day-bar-wrap">
+        <div class="day-count">${count}</div>
+        <div class="day-bar-container">
+          <div class="day-bar ${dateStr === tk ? 'today' : ''}" style="height:${h}px"></div>
+        </div>
+        <div class="day-label">${DAY_NAMES[(new Date(dateStr).getDay())]}</div>
+      </div>`;
+  }).join('');
+
+  // 统计
+  const weekTotal = weekCounts.reduce((a, b) => a + b, 0);
+  document.getElementById('weekTotal').textContent = weekTotal;
+  document.getElementById('weekAvg').textContent = (weekTotal / 7).toFixed(1);
+  const monthPrefix = todayKey().slice(0, 7);
+  const monthTotal = Object.keys(data)
+    .filter(k => k.startsWith(monthPrefix))
+    .reduce((sum, k) => sum + (data[k].count || 0), 0);
+  document.getElementById('monthTotal').textContent = monthTotal;
+
+  // 历史记录
+  const sorted = Object.keys(data).sort().reverse().slice(0, 14);
+  const listEl = document.getElementById('historyList');
+  if (sorted.length === 0) {
+    listEl.innerHTML = '<div style="color:#666;text-align:center;padding:20px">暂无记录，快去喝杯咖啡吧</div>';
+  } else {
+    listEl.innerHTML = sorted.map(dateStr => {
+      const entry = data[dateStr];
+      const typeList = entry.types ? Object.entries(entry.types)
+        .map(([t, c]) => `${t}x${c}`)
+        .join('  ') : '';
+      const photosHtml = (entry.photos && entry.photos.length > 0)
+        ? `<div class="history-photos">${entry.photos.slice(0, 4).map(p =>
+            `<img src="${p.data}" alt="照片" onclick="previewPhoto(this.src)">`
+          ).join('')}${entry.photos.length > 4 ? `<span style="color:#666;font-size:12px;display:flex;align-items:center">+${entry.photos.length-4}</span>` : ''}</div>`
+        : '';
+      return `
+        <div class="history-item">
+          <div>
+            <div class="history-date">${formatDateFull(dateStr)}</div>
+            <div class="history-detail">${typeList}</div>
+            ${photosHtml}
+          </div>
+          <div class="history-info">${entry.count} 杯</div>
+        </div>`;
+    }).join('');
+  }
+
+  document.querySelectorAll('.type-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.type === currentType);
+  });
+}
+
+// ====== 启动 ======
+async function init() {
+  try {
+    db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    await checkSession();
+  } catch(e) {
+    console.error('Init error:', e);
+    document.getElementById('authPage').classList.remove('hidden');
+  }
+}
+
+// 回车登录
+document.getElementById('loginPassword').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') handleLogin();
+});
+document.getElementById('regPassword2').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') handleRegister();
+});
+
+init();
+</script>
+</body>
+</html>
